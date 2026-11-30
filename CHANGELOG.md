@@ -2,6 +2,25 @@
 
 All notable changes to `laravel-event-sourcing` will be documented in this file:
 
+## 7.15.4 - 2026-11-30
+
+### Improvements
+
+- Cache matching method names for projector and reactor event dispatch instead of repeating reflection for every event (#540).
+- Limit each shared lookup cache to 1,024 handler/event-class combinations, including non-matching lookups. A new lookup at capacity clears the cache; entries rebuild on demand without changing dispatch behavior.
+- Preserve union types, parent classes, interfaces, protected methods and `object` catch-all handlers. Keep method ordering and stop dispatching subsequent methods when a handler returns `false`.
+- Add regression coverage for separate reactor instances and runtime registration, removal and replacement of handlers.
+
+An independent dispatch-only benchmark with 6,000 events and 100 registered handlers improved from a median 7.55 seconds to 0.24 seconds across three runs. Application-wide gains depend on the work performed by the handlers.
+
+### CI
+
+- Include PHP 8.6 with Laravel 13 in the existing compatibility matrix (#539).
+
+Thanks to @rdgout for #540!
+
+**Full changelog:** https://github.com/spatie/laravel-event-sourcing/compare/7.15.3...7.15.4
+
 ## 7.15.3 - 2026-10-26
 
 ### Fixes
@@ -712,6 +731,7 @@ When registering projectors and reactors via class name strings, container resol
 
 
 
+
 ```
 ## 6.0.0 - 2021-??-??
 
@@ -724,6 +744,7 @@ When registering projectors and reactors via class name strings, container resol
 
 -    public function handle(StoredEvent $event);
 +    public function handle(StoredEvent $storedEvent): void;
+
 
 
 
@@ -1087,6 +1108,7 @@ class MyProjector extends Projector
 
 
 
+
 ```
 Note that `__invoke` in projectors and reactors works the same way, it's automatically registered based on the type hinted event.
 
@@ -1110,6 +1132,7 @@ public function up()
         $table->unique(['aggregate_uuid', 'aggregate_version']);
     });
 }
+
 
 
 
