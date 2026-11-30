@@ -11,7 +11,7 @@ use Spatie\EventSourcing\StoredEvents\StoredEvent;
 
 trait HandlesEvents
 {
-    /** @var array<string, string[]> */
+    /** @var array<string, array<int, string>> */
     private static array $eventHandlingMethodNames = [];
 
     public function handles(StoredEvent $storedEvent): bool
@@ -27,19 +27,25 @@ trait HandlesEvents
             ->each(fn (string $methodName) => $this->{$methodName}($event));
     }
 
-    /**
-     * Which methods accept an event only depends on the class of the handler and the class of the event,
-     * so the reflection is done once per combination instead of for every stored event.
-     *
-     * @return string[]
-     */
+    /** @return array<int, string> */
     protected function getEventHandlingMethodNamesFor(?ShouldBeStored $event): array
     {
         if ($event === null) {
             return [];
         }
 
-        return self::$eventHandlingMethodNames[static::class.'|'.$event::class] ??= Handlers::new($this)
+        $cacheKey = static::class.'|'.$event::class;
+
+        if (isset(self::$eventHandlingMethodNames[$cacheKey])) {
+            return self::$eventHandlingMethodNames[$cacheKey];
+        }
+
+        // Bound retained lookups in long-running workers, including misses and generated classes.
+        if (count(self::$eventHandlingMethodNames) >= 1024) {
+            self::$eventHandlingMethodNames = [];
+        }
+
+        return self::$eventHandlingMethodNames[$cacheKey] = Handlers::new($this)
             ->public()
             ->protected()
             ->reject(fn (Method $method) => $method->accepts(null))
