@@ -11,30 +11,49 @@ use Spatie\EventSourcing\StoredEvents\StoredEvent;
 
 trait HandlesEvents
 {
+    /** @var array<string, array<int, string>> */
+    private static array $eventHandlingMethodNames = [];
+
     public function handles(StoredEvent $storedEvent): bool
     {
-        return Handlers::new($this)
-            ->public()
-            ->protected()
-            ->reject(fn (Method $method) => $method->accepts(null))
-            ->accepts($storedEvent->event)
-            ->all()
-            ->isNotEmpty();
+        return $this->getEventHandlingMethodNamesFor($storedEvent->event) !== [];
     }
 
     public function handle(StoredEvent $storedEvent): void
     {
         $event = $storedEvent->event;
 
-        Handlers::new($this)
+        collect($this->getEventHandlingMethodNamesFor($event))
+            ->each(fn (string $methodName) => $this->{$methodName}($event));
+    }
+
+    /** @return array<int, string> */
+    protected function getEventHandlingMethodNamesFor(?ShouldBeStored $event): array
+    {
+        if ($event === null) {
+            return [];
+        }
+
+        $cacheKey = static::class.'|'.$event::class;
+
+        if (isset(self::$eventHandlingMethodNames[$cacheKey])) {
+            return self::$eventHandlingMethodNames[$cacheKey];
+        }
+
+        // Bound retained lookups in long-running workers, including misses and generated classes.
+        if (count(self::$eventHandlingMethodNames) >= 1024) {
+            self::$eventHandlingMethodNames = [];
+        }
+
+        return self::$eventHandlingMethodNames[$cacheKey] = Handlers::new($this)
             ->public()
             ->protected()
             ->reject(fn (Method $method) => $method->accepts(null))
             ->accepts($event)
             ->all()
-            ->each(function (Method $method) use ($event) {
-                return $this->{$method->getName()}($event);
-            });
+            ->map(fn (Method $method) => $method->getName())
+            ->values()
+            ->all();
     }
 
     public function handleException(Exception $exception): void
